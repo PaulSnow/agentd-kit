@@ -38,6 +38,9 @@ type Track struct {
 	// Provisioned is the key of the start whose workdir and worktree
 	// were made (sessions.go).
 	Provisioned string
+	// Moved is when agentd last moved the started session to another
+	// account (#117).
+	Moved time.Time
 
 	Restarts  []time.Time // restart times by agentd, for the backoff
 	Live      bool        // seen alive, or restarted, since the last crash: its next disappearance is a crash

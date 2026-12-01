@@ -1055,6 +1055,7 @@ func (s *Supervisor) fixCI(name string, sess Session, t *Track, ev Evidence, sta
 
 // startCIFix relaunches the session with the failure in its pack.
 func (s *Supervisor) startCIFix(name string, sess Session, t *Track, ev Evidence, r CIRecord, attempt int, retry string) bool {
+	sess, settle := s.follow(name, sess, s.clock.Now()) // (#117)
 	id := newSessionID()
 	fact := &CIFact{Request: r.Ref, URL: r.URL, Head: r.Head, Target: r.Target, Jobs: r.Jobs, Excerpt: r.Excerpt}
 	cmd, facts := s.launchCommandWith(name, sess, t, id, "ci-fix", fact)
@@ -1077,6 +1078,7 @@ func (s *Supervisor) startCIFix(name string, sess Session, t *Track, ev Evidence
 	if err != nil || s.halt != nil || s.shadow {
 		return false
 	}
+	settle()
 	s.notePack(name, sess, facts)
 	return true
 }

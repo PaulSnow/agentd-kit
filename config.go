@@ -530,6 +530,18 @@ func (c *Config) finish(base string) error {
 	if _, ok := c.Accounts[c.Jobs.Account]; c.Jobs.Account != "" && !ok {
 		errs = append(errs, fmt.Errorf("jobs.account %q is not in accounts", c.Jobs.Account))
 	}
+	// The jobs read the owner's mail and threads: a fallback account is
+	// named, configured and the owner's own (#117).
+	for _, a := range c.Jobs.Fallback {
+		switch acct, ok := c.Accounts[a]; {
+		case a == "":
+			errs = append(errs, errors.New("jobs.fallback: an account must be named; the default login is never a fallback"))
+		case !ok:
+			errs = append(errs, fmt.Errorf("jobs.fallback: account %q is not in accounts", a))
+		case acct.Shared:
+			errs = append(errs, fmt.Errorf("jobs.fallback: account %q is marked shared; the jobs run only under the owner's own logins", a))
+		}
+	}
 	if c.Jobs.Timeout.Duration < 0 || c.Jobs.MaxInput < 0 || c.Jobs.Batch < 0 {
 		errs = append(errs, errors.New("jobs.timeout, jobs.max_input and jobs.batch must not be negative"))
 	}

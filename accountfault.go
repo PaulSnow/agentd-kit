@@ -136,8 +136,14 @@ func (s *Supervisor) jobFor(repo, source string) (Job, bool) {
 }
 
 // gateJob is j, a job of repo built from the config, as jobFor makes it.
+// With jobs.fallback, a job on jobs.account goes on the account of it
+// placement picks now (#117).
 func (s *Supervisor) gateJob(j Job, repo, source string) (Job, bool) {
 	j.onAuth = func(err *AuthError) { s.noteAuthFault(err.Account, "job:"+source, err.Message) }
+	if len(s.cfg.Jobs.Fallback) > 0 && j.AccountName == s.cfg.Jobs.Account {
+		a := jobAccount(s.cfg, s.st, s.clock.Now(), s.readByRun())
+		j.Account, j.AccountName = s.cfg.Accounts[a], a
+	}
 	if !s.st.accountFaulted(j.AccountName) {
 		return j, true
 	}
@@ -152,6 +158,23 @@ func (s *Supervisor) gateJob(j Job, repo, source string) (Job, bool) {
 		}
 	}
 	return j, false
+}
+
+// jobAccount is the account of jobs.fallback a job runs on (#117): the
+// one placement picks, else, while none has room or none was read yet,
+// the first that can log in, else the first. A job never waits for room:
+// it is small, and the owner's triage and threads wait on it.
+func jobAccount(cfg *Config, st *LogState, now time.Time, tried func(string) bool) string {
+	f := cfg.Jobs.Fallback
+	if a, _, _, _ := pickAccount(cfg, st, f, now, tried); a != "" {
+		return a
+	}
+	for _, a := range f {
+		if !st.accountFaulted(a) {
+			return a
+		}
+	}
+	return f[0]
 }
 
 // entryAccount is the entry id prefix of an account's fault: a:NAME:UNIX,

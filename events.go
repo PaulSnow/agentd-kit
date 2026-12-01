@@ -561,8 +561,9 @@ func (e Event) check() error {
 	case e.Kind == KindSession && (e.Session == "" || e.Mode != ModeShared && e.Mode != ModeOwner || e.Runtime.ID == "" || e.Runtime.Repository == "" ||
 		e.Runtime.Action != SessionStart && e.Runtime.Action != SessionEnd && e.Runtime.Action != SessionPlace ||
 		e.Runtime.Action == SessionStart && (e.Mode != ModeShared || e.Runtime.Branch == "") ||
-		e.Runtime.Action == SessionPlace && (e.Mode != ModeShared || e.Runtime.Account == "")):
-		return errors.New("a session event names its session, id and repository: a start is shared and names its branch; a placement is shared and names its account; an end is shared or the owner's")
+		e.Runtime.Action == SessionPlace && (e.Mode != ModeShared || e.Runtime.Account == "" || e.Runtime.From == e.Runtime.Account) ||
+		e.Runtime.Action != SessionPlace && e.Runtime.From != ""):
+		return errors.New("a session event names its session, id and repository: a start is shared and names its branch; a placement is shared and names its account, and a move another account it comes from; an end is shared or the owner's")
 	case e.Kind == KindCase:
 		if err := e.Case.check(); err != nil {
 			return err

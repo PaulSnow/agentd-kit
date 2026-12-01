@@ -56,12 +56,15 @@ const triageRetry = time.Hour
 
 // JobsConfig turns on the agent jobs. Command is the claude CLI; Account
 // names the login a job runs under (accounts.<name>), or none for the
-// default login. Model, Timeout and MaxInput bound every call: there is no
+// default login; Fallback, when set, has each run of agentd's jobs go on
+// the one of its accounts placement picks then, in Account's place
+// (#117). Model, Timeout and MaxInput bound every call: there is no
 // token-cap flag, so the input size and the timeout are the cap.
 type JobsConfig struct {
 	Triage   bool     `json:"triage"`
 	Command  string   `json:"command"`
 	Account  string   `json:"account"`
+	Fallback []string `json:"fallback"`
 	Model    string   `json:"model"`
 	Timeout  Duration `json:"timeout"`
 	MaxInput int      `json:"max_input"`

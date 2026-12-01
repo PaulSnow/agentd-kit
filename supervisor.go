@@ -930,6 +930,10 @@ func (s *Supervisor) actOn(name string, sess Session, t *Track, ev Evidence, sta
 	if !typed && s.fixRound(name, sess, t, ev, state) {
 		return Starting
 	}
+	// Idle on an account placement no longer picks, it moves (#117).
+	if !typed && s.moveIdle(name, sess, t, ev, state, now) {
+		return Starting
+	}
 	switch state {
 	case Done:
 		// Each delivery runs in a worker: its gate and forge calls take
@@ -950,6 +954,9 @@ func (s *Supervisor) actOn(name string, sess Session, t *Track, ev Evidence, sta
 			s.skipOnce(name, "restart:"+name, "restart policy disabled", t, nil)
 			return state
 		}
+		// A placed work session goes on the account placement picks now
+		// (#117), which passes over one that cannot log in.
+		sess, settle := s.follow(name, sess, now)
 		// Its account cannot log in (#102): not restarted, and no restart
 		// is counted, until the account's fault clears; the owner is asked
 		// once, about the account.
@@ -1027,6 +1034,7 @@ func (s *Supervisor) actOn(name string, sess Session, t *Track, ev Evidence, sta
 			return state
 		}
 		if err == nil {
+			settle()
 			s.notePack(name, sess, facts)
 			return Starting
 		}

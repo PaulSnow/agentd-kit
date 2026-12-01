@@ -605,9 +605,9 @@ func placeAccount(cfg *Config, st *LogState, repo string, now time.Time, tried f
 // with one. An account has room when its reading is fresh and under the
 // limit, or its usage is off. Every account must have been read by this
 // run first, as tried says (nil: all have been), since a placement holds
-// for good. With none with room, one whose readings have been failing for
-// over an hour is used blind; else it answers why it waits, and full when
-// every account was read and is at or over the limit.
+// until it moves (#117). With none with room, one whose readings have been
+// failing for over an hour is used blind; else it answers why it waits,
+// and full when every account was read and is at or over the limit.
 func pickAccount(cfg *Config, st *LogState, fallback []string, now time.Time, tried func(string) bool) (account, why string, full bool, blind string) {
 	u := cfg.Usage
 	var states []string
@@ -696,6 +696,15 @@ func usageText(p AccountPayload) string {
 	return s
 }
 
+// readByRun says of an account whether this run has read it, as
+// pickAccount's tried takes it.
+func (s *Supervisor) readByRun() func(string) bool {
+	s.work.mu.Lock()
+	read := copyMap(s.work.nextUsage)
+	s.work.mu.Unlock()
+	return func(a string) bool { _, ok := read[a]; return ok }
+}
+
 // unplaced says whether a start waits for agentd to place it: it was
 // recorded for placement, and has no account yet. The start says so, not
 // today's policy, so a session never starts on the default login.
@@ -711,11 +720,9 @@ func unplaced(p RuntimePayload) bool {
 func (s *Supervisor) place(name string, t *Track, now time.Time) {
 	p := s.st.Runtime[name]
 	s.work.mu.Lock()
-	read := copyMap(s.work.nextUsage)
 	since := s.work.usageSince
 	s.work.mu.Unlock()
-	tried := func(a string) bool { _, ok := read[a]; return ok }
-	account, why, full, blind := placeAccount(s.cfg, s.st, p.Repository, now, tried)
+	account, why, full, blind := placeAccount(s.cfg, s.st, p.Repository, now, s.readByRun())
 	if s.shadow {
 		if account != "" {
 			why = "the live run places it; it would go on " + account

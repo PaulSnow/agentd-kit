@@ -556,6 +556,7 @@ func (s *Supervisor) rotate(name string, sess Session, t *Track, ev Evidence, st
 	if capped {
 		why = "cap"
 	}
+	sess, settle := s.follow(name, sess, now) // (#117)
 	cmd, facts := s.launchCommandWith(name, sess, t, id, why, nil)
 	line, err := s.launchLine(sess, cmd)
 	if err != nil {
@@ -584,6 +585,7 @@ func (s *Supervisor) rotate(name string, sess Session, t *Track, ev Evidence, st
 		err = s.act(name, ActRotate, a, replace)
 	}
 	if err == nil && s.halt == nil && !s.shadow {
+		settle()
 		s.notePack(name, sess, facts)
 	}
 	return err == nil && s.halt == nil && !s.shadow
@@ -846,7 +848,7 @@ func ParseProgress(text string) Progress {
 // restartFacts is what agentd hands a fresh session about where it stands,
 // as one compact JSON document: data, not instructions.
 type restartFacts struct {
-	Why       string   `json:"why"` // rotation, cap (cut mid-turn at the hard cap), restart, answered (restarted with the owner's answers), ci-fix, fix-round, or continue (typed into a turn that ended)
+	Why       string   `json:"why"` // rotation, cap (cut mid-turn at the hard cap), restart, answered (restarted with the owner's answers), ci-fix, fix-round, account (moved to the account placement picks, #117), or continue (typed into a turn that ended)
 	Brief     string   `json:"brief"`
 	Progress  string   `json:"progress"`
 	Item      string   `json:"item,omitempty"`
@@ -906,7 +908,7 @@ func (s *Supervisor) packFactsWith(name string, sess Session, t *Track, why stri
 	}
 	if sess.Kind == KindWork {
 		f.Branch = sess.Branch
-		if why == "rotation" || why == "cap" {
+		if why == "rotation" || why == "cap" || why == "account" {
 			f.Instruction = s.lastInstruction(t)
 		}
 	}
