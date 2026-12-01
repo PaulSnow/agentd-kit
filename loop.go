@@ -1425,7 +1425,9 @@ func (s *Supervisor) fixRound(name string, sess Session, t *Track, ev Evidence, 
 			return false
 		}
 		// A session that continues a request it did not deliver has the
-		// request's rounds in its facts, not its own case's.
+		// request's rounds in its facts, not its own case's. It goes on
+		// the account placement picks now (#117).
+		sess, settle := s.follow(name, sess, s.clock.Now())
 		with := sess
 		if q.Outside {
 			with.Request = q.Ref
@@ -1460,6 +1462,7 @@ func (s *Supervisor) fixRound(name string, sess Session, t *Track, ev Evidence, 
 		if s.shadow {
 			return false
 		}
+		settle()
 		s.notePack(name, sess, facts)
 		return true
 	}

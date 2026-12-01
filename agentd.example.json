@@ -37,6 +37,7 @@
   },
   "jobs": {
     "triage": false,
+    "fallback": [],
     "model": "haiku",
     "timeout": "2m",
     "max_input": 16384,

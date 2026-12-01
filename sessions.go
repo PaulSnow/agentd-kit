@@ -76,10 +76,13 @@ type RuntimePayload struct {
 	Owner   string `json:"owner,omitempty"`
 	Account string `json:"account,omitempty"`
 	// Host is the host the session runs on, through its node, when not
-	// here (#15). A start keeps its host: nothing moves a session.
+	// here (#15). A start keeps its host: nothing moves a session to another host.
 	Host string `json:"host,omitempty"`
 	// Place marks a start agentd places on an account by usage (#39).
 	Place bool `json:"place,omitempty"`
+	// From is the account a place event moves a placed work session off,
+	// to the one placement picks now (#117); none for its first placement.
+	From string `json:"from,omitempty"`
 	// Item is the owner's work item it was started for (#66).
 	Item string `json:"item,omitempty"`
 	// Why is an end's reason, when agentd ended a finished session to
@@ -121,11 +124,19 @@ func (st *LogState) applySession(e Event) {
 		}
 		st.StartedAt[e.Session] = e.Time
 	case SessionPlace:
-		// Only the start it names, and only once: a session never moves
-		// to another account.
-		if r, ok := st.Runtime[e.Session]; ok && r.ID == p.ID && r.Account == "" {
+		// Only the start it names: once to put it on an account, and
+		// again only to move a placed start off the account it is on
+		// (#117).
+		r, ok := st.Runtime[e.Session]
+		switch {
+		case !ok || r.ID != p.ID:
+		case p.From == "" && r.Account == "":
 			r.Account = p.Account
 			st.Runtime[e.Session] = r
+		case p.From != "" && r.Place && r.Account == p.From && p.Account != p.From:
+			r.Account = p.Account
+			st.Runtime[e.Session] = r
+			st.track(e.Session).Moved = e.Time
 		}
 	case SessionEnd:
 		if r, ok := st.Runtime[e.Session]; ok {
