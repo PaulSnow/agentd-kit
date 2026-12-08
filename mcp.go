@@ -608,7 +608,7 @@ func (srv *MCPServer) handle(req rpcRequest) (any, *rpcError) {
 	case "tools/list":
 		var tools []MCPTool
 		for _, name := range srv.tools() {
-			for _, t := range append(append(append(toolList(), contextToolList()...), opsToolList()...), calendarToolList()...) {
+			for _, t := range append(append(append(append(toolList(), contextToolList()...), opsToolList()...), calendarToolList()...), ownerPromptToolList(srv.cfg, srv.ownerPromptDirect())...) {
 				if t.Name == name {
 					tools = append(tools, t)
 				}
@@ -644,6 +644,9 @@ func (srv *MCPServer) handle(req rpcRequest) (any, *rpcError) {
 func (srv *MCPServer) call(tool string, args json.RawMessage) (string, bool) {
 	if tool == ToolCalendar {
 		return srv.calendarCall(args)
+	}
+	if tool == ToolOwnerPrompt {
+		return srv.ownerPromptCall(args)
 	}
 	if contains(contextTools, tool) {
 		return srv.contextCall(tool, args)

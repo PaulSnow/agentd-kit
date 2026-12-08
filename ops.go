@@ -201,9 +201,15 @@ type OpsChange struct {
 	Target  string `json:"target,omitempty"`
 	Command string `json:"command,omitempty"`
 	By      string `json:"by,omitempty"`
-	Summary string `json:"summary"`
-	Why     string `json:"why,omitempty"`
-	Thread  string `json:"thread,omitempty"` // the instruction whose agent proposed it
+	// A prompt on the owner's machine (owner_machine_prompt): its text,
+	// directory and timeout, shown to the owner before the yes; Host is
+	// the machine.
+	Prompt     string `json:"prompt,omitempty"`
+	Dir        string `json:"dir,omitempty"`
+	TimeoutSec int64  `json:"timeout_sec,omitempty"`
+	Summary    string `json:"summary"`
+	Why        string `json:"why,omitempty"`
+	Thread     string `json:"thread,omitempty"` // the instruction whose agent proposed it
 	// Auto marks a restart of a supervisor that was down when it was
 	// proposed: it needs no yes, while the supervisor is still down.
 	Auto bool `json:"auto,omitempty"`

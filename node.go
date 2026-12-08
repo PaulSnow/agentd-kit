@@ -58,6 +58,9 @@ type HostConfig struct {
 	// laptop: the hub sends it no clone, session or deploy command, and
 	// placement never chooses it.
 	Observe bool `json:"observe,omitempty"`
+	// Owner marks the machine the owner works at, one host at most:
+	// owner_machine_prompt runs its prompts there.
+	Owner bool `json:"owner,omitempty"`
 }
 
 // NodeConfig is this machine's node: its host name, the hub's URL, its
@@ -1376,6 +1379,7 @@ func (c *Config) checkNodeConfig(path func(field, p string) string, errs *[]erro
 		h.TokenFile = path("hosts."+name+".token_file", h.TokenFile)
 		c.Hosts[name] = h
 	}
+	c.checkOwnerHost(errs)
 	for _, name := range sortedKeys(c.Repositories) {
 		for _, h := range c.Repositories[name].CloneOn {
 			if _, ok := c.Hosts[h]; !ok {

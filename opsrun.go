@@ -46,6 +46,8 @@ type opsEnv struct {
 	now        func() time.Time
 	// terminal asks the hub for a terminal; nil asks it on its socket.
 	terminal func(socket, host string, e Errand, wait time.Duration) (ErrandDone, error)
+	// prompt asks the hub to run a prompt; nil asks it on its socket.
+	prompt func(socket, host string, e Errand) (ErrandDone, error)
 }
 
 // Restart waits: Ctrl-C lets a run wait StopWait for its jobs, so a

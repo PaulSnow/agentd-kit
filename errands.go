@@ -1106,16 +1106,9 @@ func promptCmd(args []string, w io.Writer) error {
 	if *timeout < time.Second {
 		return errors.New("-timeout must be a second or more")
 	}
-	body, _ := json.Marshal(map[string]any{"host": host, "text": text, "dir": *dir, "model": *model, "timeout_sec": int64(timeout.Seconds())})
-	socket := hubSocket(cfg)
-	resp, err := localClient(socket).Post("http://hub"+localPromptPath, "application/json", bytes.NewReader(body))
-	b, err := localAnswer(resp, err, socket)
+	d, err := requestPrompt(hubSocket(cfg), host, Errand{Text: text, Dir: *dir, Model: *model, TimeoutSec: int64(timeout.Seconds())})
 	if err != nil {
 		return err
-	}
-	var d ErrandDone
-	if err := json.Unmarshal(b, &d); err != nil {
-		return fmt.Errorf("hub: answer is not JSON: %w", err)
 	}
 	fmt.Fprint(w, d.Output)
 	if d.Output != "" && !strings.HasSuffix(d.Output, "\n") {

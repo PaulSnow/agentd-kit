@@ -81,6 +81,9 @@ func (srv *MCPServer) tools() []string {
 	if srv.calendarToolOffered() {
 		tools = append(append([]string{}, tools...), ToolCalendar)
 	}
+	if srv.ownerPromptOffered() {
+		tools = append(append([]string{}, tools...), ToolOwnerPrompt)
+	}
 	return tools
 }
 
