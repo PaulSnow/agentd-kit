@@ -146,7 +146,7 @@ func (srv *MCPServer) recordOps(c OpsChange) (string, bool) {
 	}
 	// A value the log may not hold cannot be shown to the owner, nor
 	// carried out from the log.
-	if v := string(c.Value) + "\n" + c.Pointer + "\n" + c.Command; srv.withheld(v) != v {
+	if v := string(c.Value) + "\n" + c.Pointer + "\n" + c.Command + "\n" + c.Prompt + "\n" + c.Dir; srv.withheld(v) != v {
 		return refuse(fmt.Errorf("the change matches a confidential pattern; the owner makes it by hand"))
 	}
 	c.Summary, c.Why = srv.withheld(c.Summary), srv.withheld(c.Why)
@@ -180,5 +180,6 @@ func (srv *MCPServer) recordOps(c OpsChange) (string, bool) {
 func sameChange(a, b OpsChange) bool {
 	return a.Op == b.Op && a.Supervisor == b.Supervisor && a.Pointer == b.Pointer && string(a.Value) == string(b.Value) && a.Delete == b.Delete &&
 		a.Base == b.Base && a.Commit == b.Commit && a.Kept == b.Kept && a.Session == b.Session &&
-		a.Host == b.Host && a.Target == b.Target && a.Command == b.Command
+		a.Host == b.Host && a.Target == b.Target && a.Command == b.Command &&
+		a.Prompt == b.Prompt && a.Dir == b.Dir && a.TimeoutSec == b.TimeoutSec && (a.Op != OpsPrompt || a.By == b.By)
 }

@@ -327,6 +327,8 @@ func (o *opsEnv) execute(ctx context.Context, r OpsRecord) (outcome string, self
 		return fmt.Sprintf("ended %s on %s; its files are kept", r.Session, r.Supervisor), false, nil
 	case OpsTerminal:
 		return o.executeTerminal(r)
+	case OpsPrompt:
+		return o.executePrompt(r)
 	}
 	return "", false, fmt.Errorf("no change %q", r.Op)
 }
