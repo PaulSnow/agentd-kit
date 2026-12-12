@@ -553,6 +553,7 @@ func (c *Config) finish(base string) error {
 		errs = append(errs, errors.New("jobs.curator's and jobs.expert's settings must not be negative"))
 	}
 	errs = append(errs, c.checkCalendar()...)
+	errs = append(errs, c.checkServices()...)
 	c.checkJanitor(&errs)
 	if d := c.Jobs.Designer; d.MaxInput < 0 || d.Timeout.Duration < 0 {
 		errs = append(errs, errors.New("jobs.designer.max_input and jobs.designer.timeout must not be negative"))

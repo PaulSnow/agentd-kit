@@ -181,5 +181,6 @@ func sameChange(a, b OpsChange) bool {
 	return a.Op == b.Op && a.Supervisor == b.Supervisor && a.Pointer == b.Pointer && string(a.Value) == string(b.Value) && a.Delete == b.Delete &&
 		a.Base == b.Base && a.Commit == b.Commit && a.Kept == b.Kept && a.Session == b.Session &&
 		a.Host == b.Host && a.Target == b.Target && a.Command == b.Command &&
-		a.Prompt == b.Prompt && a.Dir == b.Dir && a.TimeoutSec == b.TimeoutSec && (a.Op != OpsPrompt || a.By == b.By)
+		a.Prompt == b.Prompt && a.Dir == b.Dir && a.TimeoutSec == b.TimeoutSec && strings.Join(a.Writes, ",") == strings.Join(b.Writes, ",") &&
+		(a.Op != OpsPrompt && a.Op != OpsServices || a.By == b.By)
 }

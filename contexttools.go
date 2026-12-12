@@ -84,6 +84,9 @@ func (srv *MCPServer) tools() []string {
 	if srv.ownerPromptOffered() {
 		tools = append(append([]string{}, tools...), ToolOwnerPrompt)
 	}
+	if srv.servicesOffered() {
+		tools = append(append([]string{}, tools...), ToolServices)
+	}
 	return tools
 }
 
