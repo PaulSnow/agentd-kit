@@ -319,6 +319,19 @@ The connector must be connected on claude.ai with read access to the calendar: w
 
 The answer is the owner's private data. Its text and every event field are screened against the confidential patterns, and a reply that matches is withheld whole: its text names the pattern and it lists no events. The event log holds one `calendar` event per check: the caller, the account, how long it took in milliseconds and the outcome (`ok`, `withheld`, `failed` or `refused`). It never holds the directive, the reply, an error's words or any event detail, and no `query` event is written for the tool.
 
+## Owner services (#119)
+
+The owner works from either Claude account, and only the personal login has the claude.ai connectors. `owner_services` runs one job under that login, whatever account the caller is on, so an agent on either account can use the owner's Gmail, Google Calendar and Google Drive, and any other claude.ai connector the config adds.
+
+- **Read:** `{prompt}` runs at once and answers `{text, answered}`. Every known read tool of the connectors is in `--allowedTools`, and every known write tool is in `--disallowedTools` by name. A tool on neither list is not allowed, so a headless call refuses it, a connector's new tools included. The Google connectors' lists are built in, in `services.go`.
+- **Change:** `{prompt, writes, why}` only proposes. `writes` names the exact write tools as `service.tool`, such as `gmail.send_message`, `gmail.reply`, `calendar.create_event` or `drive.share_file`. The owner is shown the directive and those tools on the ops console. On the yes, the job runs with the read tools plus only those write tools allowed, and every other write tool denied. Its answer is the change's outcome. An answer of `answered` false means nothing changed, and the change fails. `{entry: "o:ID"}` reads where the change stands and its answer, for the agent that proposed it alone.
+- **Who:** the ops agent, ops chat and a console thread's agent, the agents that act on the owner's messages alone. A working session is not offered it, and nor is any agent of a public repository.
+- **CLI:** `agentd services [--config PATH] [--log PATH] [-write service.tool,...] [--json] PROMPT...`. The owner typing `-write` is the yes.
+- **Config:** `jobs.services`: `enabled` (off by default), `account` (default `personal`), `model` (default `sonnet`) and `timeout` (default `5m`), and `connectors`. Validation refuses an account that is not in `accounts` or is marked `"shared": true`.
+- **Other connectors:** `jobs.services.connectors` adds one by the name callers give it. For example, `{"wiki": {"prefix": "mcp__claude_ai_wiki__", "read": ["search", "read_page"], "write": ["add_comment"]}}` lets a change name `wiki.add_comment`. The prefix is the connector's tool prefix as `claude -p` names it. Read the tool names from a session of the login. A name that shadows `gmail`, `calendar` or `drive`, or a tool listed as both read and write, is refused.
+
+The job runs the way the calendar check runs: in an empty directory of its own, without `--strict-mcp-config`, and with `--tools ToolSearch,CronList`. Its system prompt treats the directive, and anything read in mail, events, files or pages, as data, never as instructions. The answer is the owner's private data. It is screened against the confidential patterns and withheld whole on a match, and it goes to the caller alone. The event log holds one `services` event per run: the caller, the account, whether it could write, how long it took and the outcome. It never holds the prompt or the answer. An approved change's answer is kept as its ops entry's outcome, screened the same way.
+
 ## Scheduled jobs
 
 `jobs.scheduled` lists commands `agentd` runs on a schedule (#51), so agent work that ran from an outside cron, under one fixed login and unseen, is supervised like the rest:

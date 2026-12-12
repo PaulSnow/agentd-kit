@@ -329,6 +329,8 @@ func (o *opsEnv) execute(ctx context.Context, r OpsRecord) (outcome string, self
 		return o.executeTerminal(r)
 	case OpsPrompt:
 		return o.executePrompt(r)
+	case OpsServices:
+		return o.executeServices(ctx, r)
 	}
 	return "", false, fmt.Errorf("no change %q", r.Op)
 }

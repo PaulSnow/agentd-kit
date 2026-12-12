@@ -207,9 +207,12 @@ type OpsChange struct {
 	Prompt     string `json:"prompt,omitempty"`
 	Dir        string `json:"dir,omitempty"`
 	TimeoutSec int64  `json:"timeout_sec,omitempty"`
-	Summary    string `json:"summary"`
-	Why        string `json:"why,omitempty"`
-	Thread     string `json:"thread,omitempty"` // the instruction whose agent proposed it
+	// A change through the owner's services (owner_services): Prompt is
+	// its directive and Writes the only write tools it may use.
+	Writes  []string `json:"writes,omitempty"`
+	Summary string   `json:"summary"`
+	Why     string   `json:"why,omitempty"`
+	Thread  string   `json:"thread,omitempty"` // the instruction whose agent proposed it
 	// Auto marks a restart of a supervisor that was down when it was
 	// proposed: it needs no yes, while the supervisor is still down.
 	Auto bool `json:"auto,omitempty"`

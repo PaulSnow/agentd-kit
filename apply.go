@@ -225,8 +225,8 @@ func (st *LogState) apply(e Event) {
 	if e.Kind == KindCard || e.Kind == KindThread || e.Kind == KindQuery {
 		return // the repository's context, which its store folds (#60)
 	}
-	if e.Kind == KindCalendar {
-		return // a check that ran (#101): nothing the run acts on
+	if e.Kind == KindCalendar || e.Kind == KindServices {
+		return // a check or services run that ran (#101, #119): nothing the run acts on
 	}
 	if e.Kind == KindJanitor {
 		st.applyJanitor(e)

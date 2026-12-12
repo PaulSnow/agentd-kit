@@ -262,20 +262,7 @@ func (srv *MCPServer) ownerPromptEntry(entry string) (string, bool) {
 	if r == nil || r.Op != OpsPrompt || r.By != srv.name {
 		return refuse(fmt.Errorf("%s is not a prompt this session proposed", cutUTF8(entry, 60)))
 	}
-	out := map[string]any{"entry": entryOps + id}
-	switch {
-	case r.Answer == "no":
-		out["state"], out["note"] = "declined", "the owner answered no; it did not run"
-	case !r.Ended.IsZero() && r.Failed:
-		out["state"], out["error"] = "failed", r.Outcome
-	case !r.Ended.IsZero():
-		out["state"], out["answer"] = "done", r.Outcome
-	case !r.Started.IsZero():
-		out["state"], out["note"] = "running", "the owner said yes and it is running; check again later"
-	default:
-		out["state"], out["note"] = "waiting", "it waits on the owner's yes; check again later"
-	}
-	return compact(out), false
+	return compact(opsEntryState(r)), false
 }
 
 // executePrompt runs the prompt the owner said yes to and keeps its

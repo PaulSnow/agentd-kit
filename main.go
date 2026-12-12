@@ -104,6 +104,8 @@ func runCommand(name string, args []string) (handled bool, err error) {
 		return true, janitorCmd(args, os.Stdout)
 	case "calendar":
 		return true, calendarCmd(args, os.Stdout)
+	case "services":
+		return true, servicesCmd(args, os.Stdout)
 	case "triage":
 		return true, triageCmd(args, os.Stdout)
 	case "step":
@@ -198,6 +200,7 @@ const usageLines = `usage:
   agentd steps [--config PATH] [--log PATH] [--json]
   agentd janitor [--config PATH] [--log PATH] [--ask] REPO
   agentd calendar [--config PATH] [--log PATH] [--json] PROMPT...
+  agentd services [--config PATH] [--log PATH] [-write service.tool,...] [--json] PROMPT...
   agentd status-check [--config PATH] --transcript FILE [--window 5m] [--input] [--call]
   agentd cases [--config PATH] [--log PATH] [--shadow] [--json]
   agentd cases [--config PATH] [--log PATH] rule CASE restriction|waiver|close|reopen [TEXT]

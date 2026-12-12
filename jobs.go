@@ -91,6 +91,10 @@ type JobsConfig struct {
 
 	// Calendar is the calendar check's call (#101, calendar.go).
 	Calendar CalendarConfig `json:"calendar"`
+
+	// Services are the owner's services through the personal login
+	// (#119, services.go).
+	Services ServicesConfig `json:"services"`
 }
 
 // SentencesConfig turns on the idle-issue sentence job and sets its model.

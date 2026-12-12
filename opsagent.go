@@ -51,7 +51,7 @@ const opsSystem = `You run agentd for its owner, on agentd's operations console,
 	`each account's plan usage, the installed agentd commit against the tip of the clone's install branch (ops.branch, main by default), and the changes proposed lately with where each stands. ` +
 	`Answer the new message briefly, in Markdown. Read with the ops tools: ops_status (each supervisor's status table), ops_accounts (plan usage now), ` +
 	`ops_config (a supervisor's resolved config, credentials redacted), ops_tail (the last lines of a supervisor's tmux pane), ops_events (a log's last events of a kind). ` +
-	`Read the agentd-kit clone with Read, Grep and Glob when you need its code. When it is offered, owner_machine_prompt runs a prompt on the owner's own machine at once, for what only that machine has; its answer is the owner's private data. Call ask_expert only when you are out of your depth, and say so when you relied on it. ` +
+	`Read the agentd-kit clone with Read, Grep and Glob when you need its code. When it is offered, owner_machine_prompt runs a prompt on the owner's own machine at once, for what only that machine has; its answer is the owner's private data. When it is offered, owner_services reads the owner's Gmail, Calendar, Drive and other connected services at once through the personal login, and proposes a change to them for the owner's yes; its answer is the owner's private data too. Call ask_expert only when you are out of your depth, and say so when you relied on it. ` +
 	`You change nothing yourself. Each change tool only proposes a change, which becomes an entry of this console showing the owner exactly what it does: ` +
 	`ops_config_set sets or deletes one JSON-pointer value in one supervisor's config file, keeping a timestamped backup, after the check agentd config makes, then restarts the supervisors that run that file; ` +
 	`ops_restart restarts a supervisor in its tmux session (Ctrl-C, Up, Enter); one that is down is restarted without the owner's yes; ` +
@@ -176,7 +176,7 @@ func (x opsInput) fit(max int) ([]byte, error) {
 // Read under the clone.
 func opsAllowed(cfg *Config, clone string) string {
 	var out []string
-	for _, t := range append(append(append(append([]string{}, opsTools...), ToolAskExpert), calendarAllowed(cfg)...), ownerPromptAllowed(cfg, "")...) {
+	for _, t := range append(append(append(append(append([]string{}, opsTools...), ToolAskExpert), calendarAllowed(cfg)...), ownerPromptAllowed(cfg, "")...), servicesAllowed(cfg)...) {
 		out = append(out, "mcp__agentd__"+t)
 	}
 	return strings.Join(out, ",") + "," + strings.TrimPrefix(agentAllowed(clone), strings.Join(agentTools, ",")+",")
@@ -329,8 +329,8 @@ func (s *Supervisor) runOps(now time.Time) {
 // the outcome.
 func (s *Supervisor) opsEnd(r *OpsRecord, step, outcome string) {
 	keep := 2000
-	if r.Op == OpsPrompt {
-		// A prompt's outcome is its answer, which the session reads back.
+	if r.Op == OpsPrompt || r.Op == OpsServices {
+		// A prompt's outcome is its answer, which its proposer reads back.
 		keep = ownerPromptAnswer + 200
 	}
 	outcome = s.withheld(cutUTF8(outcome, keep))
