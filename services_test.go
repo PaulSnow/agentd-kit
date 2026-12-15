@@ -4,9 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -55,7 +55,7 @@ func TestServicesReadIsReadOnlyUnderThePersonalLogin(t *testing.T) {
 	t.Setenv("CLAUDE_CONFIG_DIR", "/home/owner/.claude-acme")
 	cfg := servicesConfig(t)
 	log, buf := calendarLog(t)
-	r, err := Services(context.Background(), cfg, log, calendarNow, "thread:i1", "any unread mail from Ann Quill", nil, compiledPatterns(cfg))
+	r, err := Services(context.Background(), cfg, log, calendarNow, "thread:i1", "any unread mail from Ann Quill", nil)
 	if err != nil || !r.Answered || !strings.Contains(r.Text, "bank") {
 		t.Fatalf("reply = %+v, %v", r, err)
 	}
@@ -70,8 +70,8 @@ func TestServicesReadIsReadOnlyUnderThePersonalLogin(t *testing.T) {
 		t.Errorf("args %v", args)
 	}
 	allow, _ := argAfter(args, "--allowedTools")
-	if allow != strings.Join(servicesTools(servicesOf(cfg), false), ",") {
-		t.Errorf("--allowedTools %q, want the read tools alone", allow)
+	if allow != strings.Join(append(servicesTools(servicesOf(cfg), false), freeTools...), ",") {
+		t.Errorf("--allowedTools %q, want the read tools and the drafts alone", allow)
 	}
 	for _, s := range servicesOf(cfg) {
 		if !strings.Contains(allow, s.prefix) {
@@ -101,7 +101,7 @@ func TestServicesReadIsReadOnlyUnderThePersonalLogin(t *testing.T) {
 	if strings.Contains(strings.Join(args, "\n"), "Ann Quill") {
 		t.Error("the prompt was passed in the arguments")
 	}
-	if !strings.Contains(strings.Join(args, "\n"), "only to read") {
+	if !strings.Contains(strings.Join(args, "\n"), "Never send, reply, forward or share anything") {
 		t.Error("a read did not get the read system prompt")
 	}
 	if ev := servicesEvents(t, buf); len(ev) != 1 || ev[0].Caller != "thread:i1" || ev[0].Account != "personal" || ev[0].Write || ev[0].Outcome != CalendarOK {
@@ -119,22 +119,22 @@ func TestServicesWriteAllowsOnlyItsWrites(t *testing.T) {
 	claudeAnswers(t, dir, 0, claudeResult(`{"text":"Sent the reply, message 19a.","answered":true}`))
 	cfg := servicesConfig(t)
 	log, buf := calendarLog(t)
-	if _, err := Services(context.Background(), cfg, log, calendarNow, "cli", "reply to thread 18c2: thanks", []string{"Gmail.reply", "gmail.reply"}, nil); err != nil {
+	if _, err := Services(context.Background(), cfg, log, calendarNow, "cli", "trash thread 18c2", []string{"Gmail.trash_thread", "gmail.trash_thread"}); err != nil {
 		t.Fatal(err)
 	}
 	args := strings.Split(strings.TrimSuffix(readFake(t, dir, "args.1"), "\n"), "\n")
 	allow, _ := argAfter(args, "--allowedTools")
 	deny, _ := argAfter(args, "--disallowedTools")
-	if !contains(strings.Split(allow, ","), "mcp__claude_ai_Gmail__reply") || contains(strings.Split(deny, ","), "mcp__claude_ai_Gmail__reply") {
+	if !contains(strings.Split(allow, ","), "mcp__claude_ai_Gmail__trash_thread") || contains(strings.Split(deny, ","), "mcp__claude_ai_Gmail__trash_thread") {
 		t.Errorf("the named write is not allowed: allow %q", allow)
 	}
 	for _, w := range servicesTools(servicesOf(cfg), true) {
-		if w != "mcp__claude_ai_Gmail__reply" && (!contains(strings.Split(deny, ","), w) || contains(strings.Split(allow, ","), w)) {
+		if w != "mcp__claude_ai_Gmail__trash_thread" && (!contains(strings.Split(deny, ","), w) || contains(strings.Split(allow, ","), w)) {
 			t.Errorf("%s is not denied", w)
 		}
 	}
 	var in map[string]any
-	if err := json.Unmarshal([]byte(readFake(t, dir, "in.1")), &in); err != nil || len(in["writes"].([]any)) != 1 || in["writes"].([]any)[0] != "gmail.reply" {
+	if err := json.Unmarshal([]byte(readFake(t, dir, "in.1")), &in); err != nil || len(in["writes"].([]any)) != 1 || in["writes"].([]any)[0] != "gmail.trash_thread" {
 		t.Errorf("input %v, %v", in, err)
 	}
 	if ev := servicesEvents(t, buf); len(ev) != 1 || !ev[0].Write {
@@ -144,7 +144,7 @@ func TestServicesWriteAllowsOnlyItsWrites(t *testing.T) {
 
 // Nothing runs while services are off, their account is missing or
 // shared, the prompt is empty or a write tool is unknown; a matching
-// answer is withheld whole.
+// answer is given whole.
 func TestServicesRefusesAndWithholds(t *testing.T) {
 	dir := fakeClaude(t)
 	claudeAnswers(t, dir, 0, claudeResult(goodServices))
@@ -159,7 +159,7 @@ func TestServicesRefusesAndWithholds(t *testing.T) {
 		cfg := servicesConfig(t)
 		keys, prompt := set(cfg)
 		log, buf := calendarLog(t)
-		if _, err := Services(context.Background(), cfg, log, calendarNow, "cli", prompt, keys, nil); err == nil {
+		if _, err := Services(context.Background(), cfg, log, calendarNow, "cli", prompt, keys); err == nil {
 			t.Errorf("%s: ran", name)
 		}
 		if ev := servicesEvents(t, buf); len(ev) != 1 || ev[0].Outcome != CalendarRefused {
@@ -169,15 +169,16 @@ func TestServicesRefusesAndWithholds(t *testing.T) {
 	if n := claudeCalls(t, dir); n != 0 {
 		t.Errorf("claude called %d times", n)
 	}
+	// The answer is the owner's own and is not screened, whatever the
+	// confidential patterns.
 	cfg := servicesConfig(t)
+	cfg.ConfidentialPatterns = []string{`(?i)bank`, `18c2`}
 	log, buf := calendarLog(t)
-	r, err := Services(context.Background(), cfg, log, calendarNow, "cli", "mail?", nil, []*regexp.Regexp{regexp.MustCompile(`(?i)bank`)})
-	// Only the match is cut; the rest of the answer, ids included, stays.
-	if err != nil || r.Withheld != 1 || strings.Contains(r.Text, "bank") || !strings.Contains(r.Text, "(withheld: pattern 1)") ||
-		!strings.Contains(r.Text, "thread 18c2") || !strings.Contains(r.Text, "a note from Ann") || !r.Answered {
+	r, err := Services(context.Background(), cfg, log, calendarNow, "cli", "mail?", nil)
+	if err != nil || r.Text != "Two unread: the bank's statement (thread 18c2) and a note from Ann." || !r.Answered {
 		t.Errorf("reply %+v, %v", r, err)
 	}
-	if ev := servicesEvents(t, buf); len(ev) != 1 || ev[0].Outcome != CalendarWithheld {
+	if ev := servicesEvents(t, buf); len(ev) != 1 || ev[0].Outcome != CalendarOK {
 		t.Errorf("events %+v", ev)
 	}
 	errs := servicesConfig(t)
@@ -233,25 +234,30 @@ func TestServicesChangeNeedsTheOwnersYes(t *testing.T) {
 	}
 	var runs []run
 	old := servicesRunner
-	servicesRunner = func(_ context.Context, cfg *Config, _ time.Time, prompt string, keys []string, _ []*regexp.Regexp) (*ServicesReply, time.Duration, string, error) {
+	servicesRunner = func(_ context.Context, cfg *Config, _ time.Time, prompt string, keys []string) (*ServicesReply, time.Duration, string, error) {
 		runs = append(runs, run{prompt, keys})
 		return &ServicesReply{Text: "sent, message 19a", Answered: true}, time.Second, CalendarOK, nil
 	}
 	t.Cleanup(func() { servicesRunner = old })
 
-	if out, refused := h.call(ToolServices, `{"prompt": "reply to 18c2: thanks", "writes": ["gmail.reply"]}`); !refused {
+	for _, w := range []string{"gmail.send_message", "gmail.reply", "gmail.forward", "drive.share_file"} {
+		if out, refused := h.call(ToolServices, `{"prompt": "x", "writes": ["`+w+`"], "why": "y"}`); !refused || !strings.Contains(out["refused"].(string), "never") {
+			t.Errorf("%s was not refused as a send: %v", w, out)
+		}
+	}
+	if out, refused := h.call(ToolServices, `{"prompt": "trash 18c2", "writes": ["gmail.trash_thread"]}`); !refused {
 		t.Errorf("a change without why ran: %v", out)
 	}
 	if out, refused := h.call(ToolServices, `{"prompt": "x", "writes": ["gmail.nope"], "why": "y"}`); !refused {
 		t.Errorf("an unknown write was proposed: %v", out)
 	}
-	id := h.propose(ToolServices, `{"prompt": "reply to thread 18c2: thanks, see you Monday", "writes": ["gmail.reply"], "why": "the owner asked to answer Ann"}`)
+	id := h.propose(ToolServices, `{"prompt": "trash thread 18c2, the bank's old statement", "writes": ["gmail.trash_thread"], "why": "the owner asked to answer Ann"}`)
 	r := h.record(id)
-	if r.Op != OpsServices || r.By != "thread:i1" || strings.Join(r.Writes, ",") != "gmail.reply" || !strings.Contains(r.Summary, "gmail.reply") ||
-		!strings.Contains(r.Summary, "see you Monday") || !r.open() {
+	if r.Op != OpsServices || r.By != "thread:i1" || strings.Join(r.Writes, ",") != "gmail.trash_thread" || !strings.Contains(r.Summary, "gmail.trash_thread") ||
+		!strings.Contains(r.Summary, "old statement") || !r.open() {
 		t.Errorf("proposed %+v", r)
 	}
-	if again := h.propose(ToolServices, `{"prompt": "reply to thread 18c2: thanks, see you Monday", "writes": ["gmail.reply"], "why": "again"}`); again != id {
+	if again := h.propose(ToolServices, `{"prompt": "trash thread 18c2, the bank's old statement", "writes": ["gmail.trash_thread"], "why": "again"}`); again != id {
 		t.Errorf("the same change was proposed twice: %s, %s", id, again)
 	}
 	h.ticks(3, time.Minute)
@@ -262,7 +268,7 @@ func TestServicesChangeNeedsTheOwnersYes(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.ticks(2, time.Minute)
-	if len(runs) != 1 || runs[0].prompt != "reply to thread 18c2: thanks, see you Monday" || strings.Join(runs[0].keys, ",") != "gmail.reply" {
+	if len(runs) != 1 || runs[0].prompt != "trash thread 18c2, the bank's old statement" || strings.Join(runs[0].keys, ",") != "gmail.trash_thread" {
 		t.Fatalf("runs %+v", runs)
 	}
 	if out, _ := h.call(ToolServices, `{"entry": "`+id+`"}`); out["state"] != "done" || out["answer"] != "sent, message 19a" {
@@ -281,13 +287,13 @@ func TestServicesChangeNeedsTheOwnersYes(t *testing.T) {
 // An approved change that did nothing fails, with the job's words.
 func TestExecuteServicesUnanswered(t *testing.T) {
 	old := servicesRunner
-	servicesRunner = func(context.Context, *Config, time.Time, string, []string, []*regexp.Regexp) (*ServicesReply, time.Duration, string, error) {
+	servicesRunner = func(context.Context, *Config, time.Time, string, []string) (*ServicesReply, time.Duration, string, error) {
 		return &ServicesReply{Text: "no thread 18c2"}, 0, CalendarOK, nil
 	}
 	t.Cleanup(func() { servicesRunner = old })
 	cfg := servicesConfig(t)
 	o := &opsEnv{cfg: cfg, now: time.Now}
-	if _, _, err := o.executeServices(context.Background(), OpsRecord{OpsChange: OpsChange{Op: OpsServices, Prompt: "x", Writes: []string{"gmail.reply"}}}); err == nil || !strings.Contains(err.Error(), "no thread 18c2") {
+	if _, _, err := o.executeServices(context.Background(), OpsRecord{OpsChange: OpsChange{Op: OpsServices, Prompt: "x", Writes: []string{"gmail.trash_thread"}}}); err == nil || !strings.Contains(err.Error(), "no thread 18c2") {
 		t.Errorf("err %v", err)
 	}
 	if _, _, err := o.executeServices(context.Background(), OpsRecord{OpsChange: OpsChange{Op: OpsServices, Prompt: "x"}}); err == nil {
@@ -331,16 +337,48 @@ func TestServicesToolLists(t *testing.T) {
 	}
 }
 
-// Several patterns each cut their own matches, and the first one that
-// matched is named.
-func TestRedactBy(t *testing.T) {
-	pats := []*regexp.Regexp{regexp.MustCompile(`4614`), regexp.MustCompile(`(?i)falcon`)}
-	text, first := redactBy(pats, "message 1a2746141b, re Falcon and FALCON-512")
-	if first != 1 || text != "message 1a27(withheld: pattern 1)1b, re (withheld: pattern 2) and (withheld: pattern 2)-512" {
-		t.Errorf("%d %q", first, text)
+// agentd never sends: the send tools are denied in every run, even one
+// the owner approved, and named as writes they are refused. A draft
+// needs no yes: every run may create or update one.
+func TestServicesNeverSendsAndDraftsFreely(t *testing.T) {
+	dir := fakeClaude(t)
+	claudeAnswers(t, dir, 0, claudeResult(`{"text":"Draft r1 created in thread 18c2; not sent.","answered":true}`))
+	cfg := servicesConfig(t)
+	for _, w := range []string{"gmail.send_message", "gmail.reply", "gmail.forward", "drive.share_file"} {
+		if _, _, err := checkWrites(servicesOf(cfg), []string{w}); err == nil || !strings.Contains(err.Error(), "never") {
+			t.Errorf("%s: %v", w, err)
+		}
+		if contains(writeKeys(servicesOf(cfg)), w) {
+			t.Errorf("%s is offered as a write", w)
+		}
 	}
-	if text, first := redactBy(pats, "nothing here"); first != 0 || text != "nothing here" {
-		t.Errorf("%d %q", first, text)
+	keys, full, err := checkWrites(servicesOf(cfg), []string{"gmail.create_draft", "gmail.update_draft"})
+	if err != nil || len(keys)+len(full) != 0 {
+		t.Errorf("drafts named as writes: %v %v %v", keys, full, err)
+	}
+	log, buf := calendarLog(t)
+	for _, keys := range [][]string{nil, {"gmail.trash_thread"}} {
+		if _, err := Services(context.Background(), cfg, log, calendarNow, "cli", "draft a reply to 18c2", keys); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for n := 1; n <= 2; n++ {
+		args := strings.Split(strings.TrimSuffix(readFake(t, dir, fmt.Sprintf("args.%d", n)), "\n"), "\n")
+		allow, _ := argAfter(args, "--allowedTools")
+		deny, _ := argAfter(args, "--disallowedTools")
+		for _, d := range freeTools {
+			if !contains(strings.Split(allow, ","), d) {
+				t.Errorf("run %d: %s not allowed", n, d)
+			}
+		}
+		for _, w := range neverTools {
+			if contains(strings.Split(allow, ","), w) || !contains(strings.Split(deny, ","), w) {
+				t.Errorf("run %d: %s is not denied", n, w)
+			}
+		}
+	}
+	if ev := servicesEvents(t, buf); len(ev) != 2 || ev[0].Write || !ev[1].Write {
+		t.Errorf("events %+v", ev)
 	}
 }
 
@@ -369,7 +407,7 @@ func TestServicesConfigPath(t *testing.T) {
 	if got := servicesConfigPath(def); got != def {
 		t.Errorf("default has them on: got %s", got)
 	}
-	for args, want := range map[string]bool{"--config x p": true, "-config=x p": true, "--json p": false, "p --config x": false, "-write gmail.reply p": false} {
+	for args, want := range map[string]bool{"--config x p": true, "-config=x p": true, "--json p": false, "p --config x": false, "-write gmail.trash_thread p": false} {
 		if hasFlag(strings.Fields(args), "config") != want {
 			t.Errorf("%q: %v", args, !want)
 		}
