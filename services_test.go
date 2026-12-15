@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -170,7 +172,9 @@ func TestServicesRefusesAndWithholds(t *testing.T) {
 	cfg := servicesConfig(t)
 	log, buf := calendarLog(t)
 	r, err := Services(context.Background(), cfg, log, calendarNow, "cli", "mail?", nil, []*regexp.Regexp{regexp.MustCompile(`(?i)bank`)})
-	if err != nil || r.Withheld != 1 || strings.Contains(r.Text, "bank") {
+	// Only the match is cut; the rest of the answer, ids included, stays.
+	if err != nil || r.Withheld != 1 || strings.Contains(r.Text, "bank") || !strings.Contains(r.Text, "(withheld: pattern 1)") ||
+		!strings.Contains(r.Text, "thread 18c2") || !strings.Contains(r.Text, "a note from Ann") || !r.Answered {
 		t.Errorf("reply %+v, %v", r, err)
 	}
 	if ev := servicesEvents(t, buf); len(ev) != 1 || ev[0].Outcome != CalendarWithheld {
@@ -323,6 +327,51 @@ func TestServicesToolLists(t *testing.T) {
 		bad.Jobs.Services.Connectors = map[string]ServiceConnector{name: c}
 		if errs := bad.checkServices(); len(errs) != 1 {
 			t.Errorf("%s: %v", name, errs)
+		}
+	}
+}
+
+// Several patterns each cut their own matches, and the first one that
+// matched is named.
+func TestRedactBy(t *testing.T) {
+	pats := []*regexp.Regexp{regexp.MustCompile(`4614`), regexp.MustCompile(`(?i)falcon`)}
+	text, first := redactBy(pats, "message 1a2746141b, re Falcon and FALCON-512")
+	if first != 1 || text != "message 1a27(withheld: pattern 1)1b, re (withheld: pattern 2) and (withheld: pattern 2)-512" {
+		t.Errorf("%d %q", first, text)
+	}
+	if text, first := redactBy(pats, "nothing here"); first != 0 || text != "nothing here" {
+		t.Errorf("%d %q", first, text)
+	}
+}
+
+// Without --config, agentd services reads the default config when it has
+// the services on, else the one config beside it that does.
+func TestServicesConfigPath(t *testing.T) {
+	dir := t.TempDir()
+	def := filepath.Join(dir, "agentd.json")
+	write := func(name, body string) {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	on := `{"event_log": "x.jsonl", "accounts": {"personal": {"config_dir": "/home/owner/.claude"}}, "jobs": {"services": {"enabled": true}}}`
+	write("agentd.json", `{"event_log": "a.jsonl"}`)
+	write("live.json", on)
+	write("other.json", `{"event_log": "b.jsonl"}`)
+	if got := servicesConfigPath(def); got != filepath.Join(dir, "live.json") {
+		t.Errorf("got %s", got)
+	}
+	write("second.json", on)
+	if got := servicesConfigPath(def); got != def {
+		t.Errorf("two configs with services on: got %s", got)
+	}
+	write("agentd.json", on)
+	if got := servicesConfigPath(def); got != def {
+		t.Errorf("default has them on: got %s", got)
+	}
+	for args, want := range map[string]bool{"--config x p": true, "-config=x p": true, "--json p": false, "p --config x": false, "-write gmail.reply p": false} {
+		if hasFlag(strings.Fields(args), "config") != want {
+			t.Errorf("%q: %v", args, !want)
 		}
 	}
 }
